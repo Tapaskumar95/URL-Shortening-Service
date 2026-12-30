@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Linkly — URL Shortener</title>
+<style>
+:root{--bg:#f4f7fb;--ink:#172033;--muted:#718096;--blue:#5267ee;--line:#e5eaf2;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink)}
+header{padding:24px max(5vw,24px);display:flex;align-items:center;justify-content:space-between}
+.brand{font-size:23px;font-weight:800;letter-spacing:-.8px}.brand span{color:var(--blue)}
+.pill{font-size:12px;color:#27845c;background:#e5f8ef;padding:8px 12px;border-radius:30px;font-weight:700}
+main{max-width:1000px;margin:32px auto;padding:0 22px}
+.hero{text-align:center;margin-bottom:30px}.hero h1{font-size:clamp(30px,5vw,46px);letter-spacing:-1.7px;margin:8px 0 12px}
+.hero p{color:var(--muted);font-size:16px;margin:0}
+.panel{background:white;border:1px solid var(--line);box-shadow:0 12px 36px #24365b0a;border-radius:20px;padding:26px}
+label{font-weight:700;font-size:13px;display:block;margin-bottom:10px}
+.inputrow{display:flex;gap:10px}.inputrow input{flex:1;min-width:0}
+input{border:1px solid #dce3ee;border-radius:12px;padding:14px 15px;font-size:15px;outline:none}
+input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #5267ee18}
+button{border:0;border-radius:12px;padding:13px 20px;font-weight:750;cursor:pointer;background:var(--blue);color:white;font-size:14px}
+button:hover{filter:brightness(.96)}button.secondary{background:#eef1ff;color:var(--blue);padding:9px 13px}
+.custom{margin-top:16px;max-width:420px}.result{display:none;margin-top:18px;padding:16px;background:#f1f4ff;border-radius:14px}
+.result a{color:var(--blue);font-weight:700;overflow-wrap:anywhere}.result .meta{font-size:12px;color:var(--muted);margin-top:7px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0}
+.stat{background:white;border:1px solid var(--line);border-radius:16px;padding:18px}.stat small{color:var(--muted);font-weight:650}.stat strong{display:block;font-size:26px;margin-top:7px}
+.listhead{display:flex;justify-content:space-between;align-items:center;margin:26px 2px 12px}.listhead h2{font-size:19px;margin:0}
+.tablewrap{background:white;border:1px solid var(--line);border-radius:16px;overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:15px;border-bottom:1px solid var(--line);font-size:13px}
+th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.7px;background:#fafbfd}
+td a{color:var(--blue);font-weight:700;text-decoration:none}td .long{max-width:270px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#64748b}
+.empty{text-align:center;padding:35px;color:var(--muted)}
+.toast{color:#b42318;font-size:13px;margin-top:12px}
+footer{text-align:center;color:#9aa5b5;font-size:12px;padding:32px}
+@media(max-width:600px){.stats{grid-template-columns:1fr}.inputrow{flex-direction:column}.panel{padding:18px}}
+</style>
+</head>
+<body>
+<header><div class="brand">link<span>ly</span></div><div class="pill">● Service online</div></header>
+<main>
+<section class="hero"><h1>Short links. Big impact.</h1><p>Make long URLs simple, shareable, and trackable.</p></section>
+<section class="panel">
+<form id="form">
+<label for="url">Paste your long URL</label>
+<div class="inputrow"><input id="url" type="url" placeholder="https://your-very-long-link.com/..." required><button type="submit">Shorten URL ↗</button></div>
+<div class="custom"><label for="custom">Custom alias <span style="color:#94a3b8;font-weight:400">(optional)</span></label><input id="custom" placeholder="e.g. my-link" pattern="[A-Za-z0-9_-]{3,12}" style="width:100%"></div>
+<div id="error" class="toast"></div>
+</form>
+<div class="result" id="result"><div style="font-size:12px;color:#6b7280;margin-bottom:7px">YOUR SHORT LINK</div><a id="short" target="_blank" rel="noopener"></a> <button class="secondary" id="copy">Copy</button><div class="meta" id="original"></div></div>
+</section>
+<section class="stats">
+<div class="stat"><small>Links created</small><strong id="total">0</strong></div>
+<div class="stat"><small>Total clicks</small><strong id="clicks">0</strong></div>
+<div class="stat"><small>Platform</small><strong style="font-size:20px">FastAPI + SQLite</strong></div>
+</section>
+<div class="listhead"><h2>Recent links</h2><button class="secondary" id="refresh">↻ Refresh</button></div>
+<div class="tablewrap"><table><thead><tr><th>Short link</th><th>Destination</th><th>Clicks</th><th>Created</th></tr></thead><tbody id="rows"><tr><td colspan="4" class="empty">Loading links…</td></tr></tbody></table></div>
+</main>
+<footer>Built with Python · FastAPI · SQLite · Indexed lookups</footer>
+<script>
+const form=document.querySelector("#form"), error=document.querySelector("#error"), result=document.querySelector("#result");
+async function load(){
+ try{let res=await fetch("/api/urls"), data=await res.json();document.querySelector("#total").textContent=data.length;
+ document.querySelector("#clicks").textContent=data.reduce((s,x)=>s+x.clicks,0);
+ const rows=document.querySelector("#rows");
+ rows.innerHTML=data.length?data.map(x=>`<tr><td><a href="${x.short_url}" target="_blank" rel="noopener">${location.origin}${x.short_url}</a></td><td><span class="long" title="${x.original_url}">${x.original_url}</span></td><td><b>${x.clicks}</b></td><td>${new Date(x.created_at).toLocaleDateString()}</td></tr>`).join(""):`<tr><td colspan="4" class="empty">No links yet. Create your first short link above.</td></tr>`;
+ }catch(e){document.querySelector("#rows").innerHTML='<tr><td colspan="4" class="empty">Could not load links.</td></tr>'}
+}
+form.addEventListener("submit",async e=>{e.preventDefault();error.textContent="";
+ const payload={url:document.querySelector("#url").value};const alias=document.querySelector("#custom").value.trim();if(alias)payload.custom_code=alias;
+ try{let res=await fetch("/api/shorten",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});let data=await res.json();
+ if(!res.ok)throw new Error(data.detail||"Could not shorten this URL.");
+ document.querySelector("#short").href=data.short_url;document.querySelector("#short").textContent=data.short_url;document.querySelector("#original").textContent=data.original_url;
+ result.style.display="block";form.reset();await load();
+ }catch(err){error.textContent=err.message}
+});
+document.querySelector("#copy").addEventListener("click",async()=>{await navigator.clipboard.writeText(document.querySelector("#short").href);document.querySelector("#copy").textContent="Copied ✓";setTimeout(()=>document.querySelector("#copy").textContent="Copy",1400)});
+document.querySelector("#refresh").addEventListener("click",load);load();
+</script>
+</body></html>
